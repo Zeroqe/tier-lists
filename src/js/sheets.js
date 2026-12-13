@@ -1,4 +1,4 @@
-const CACHE_PREFIX = 'squad_tierlist_v1_';
+const CACHE_PREFIX = 'squad_tierlist_v2_';
 
 /**
  * Превращает ссылки Google Drive в прямые ссылки для <img>
@@ -65,13 +65,23 @@ export async function fetchSheetItems(sheetId, sheetName, forceRefresh = false) 
     // Пропускаем пустые строки, строки без выбранного тира и заголовок
     if (!tier || !title || tier === 'TIER') return;
 
+    const genresRaw = getVal(6);
+    const orderRaw = getVal(7);
+
     items.push({
       tier,
       title,
       image: normalizeImageUrl(getVal(2)),
       reason: getVal(3),
       pros: getVal(4),
-      cons: getVal(5)
+      cons: getVal(5),
+      genres: genresRaw
+        ? genresRaw
+            .split(',')
+            .map((g) => g.trim())
+            .filter(Boolean)
+        : [],
+      order: orderRaw !== '' && !Number.isNaN(Number(orderRaw)) ? Number(orderRaw) : Infinity
     });
   });
 

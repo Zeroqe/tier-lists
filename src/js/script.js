@@ -9,6 +9,10 @@ const modalContentEl = document.getElementById('modalContent');
 const SIZE_KEY = 'tier_card_size';
 let currentItems = [];
 let currentSize = localStorage.getItem(SIZE_KEY) || 'lg';
+let selectedGenre = 'ALL';
+let sortMode = 'custom'; // 'custom' | 'alpha'
+let activeFriend = null;
+let activeCategory = null;
 
 function escapeHtml(str) {
   return String(str)
@@ -16,6 +20,37 @@ function escapeHtml(str) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
+
+function getLayoutStorageKey(friendId, categoryId) {
+  return `tier_layout_${friendId}_${categoryId}`;
+}
+
+function loadSavedLayout(friendId, categoryId) {
+  try {
+    const raw = localStorage.getItem(getLayoutStorageKey(friendId, categoryId));
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveCurrentLayout(friendId, categoryId) {
+  const board = document.getElementById('tierBoard');
+  if (!board) return;
+
+  const layout = {};
+  board.querySelectorAll('.tier-row').forEach((row) => {
+    const tier = row.dataset.tier;
+    row.querySelectorAll('.tier-item').forEach((el, idx) => {
+      const title = el.dataset.title;
+      if (title) {
+        layout[title] = { tier, order: idx + 1 };
+      }
+    });
+  });
+
+  localStorage.setItem(getLayoutStorageKey(friendId, categoryId), JSON.stringify(layout));
 }
 
 /* Если обложка горизонтальная/квадратная — оставляем единый размер карточки, но включаем contain + блюр-фон */
@@ -151,8 +186,231 @@ function renderCategoriesView(friend) {
   `;
 }
 
+/* Подготовка элементов с учётом сохранённого drag-n-drop порядка, фильтров и сортировки */
+function getProcessedItems() {
+  const savedLayout =
+    activeFriend && activeCategory
+      ? loadSavedLayout(activeFriend.id, activeCategory.id)
+      : null;
+
+  const enriched = currentItems.map((item, idx) => {
+    const saved = savedLayout?.[item.title];
+    const sheetOrder =
+      item.order !== undefined && item.order !== '' && !Number.isNaN(Number(item.order))
+        ? Number(item.order)
+        : Infinity;
+
+    return {
+      ...item,
+      _idx: idx,
+      _effectiveTier: saved?.tier || item.tier || 'D',
+      _effectiveOrder: saved?.order ?? sheetOrder
+    };
+  });
+
+  const filtered =
+    selectedGenre === 'ALL'
+      ? enriched
+      : enriched.filter((item) => Array.isArray(item.genres) && item.genres.includes(selectedGenre));
+
+  filtered.sort((a, b) => {
+    if (sortMode === 'alpha') {
+      return a.title.localeCompare(b.title, 'ru');
+    }
+    if (a._effectiveOrder !== b._effectiveOrder) {
+      return a._effectiveOrder - b._effectiveOrder;
+    }
+    return a._idx - b._idx;
+  });
+
+  return filtered;
+}
+
+/* Рендер самой доски тиров */
+function renderBoard() {
+  const board = document.getElementById('tierBoard');
+  if (!board) return;
+
+  const processed = getProcessedItems();
+  const canDrag = selectedGenre === 'ALL' && sortMode === 'custom';
+
+  const grouped = Object.fromEntries(TIER_ORDER.map((t) => [t, []]));
+  processed.forEach((item) => {
+    const bucket = grouped[item._effectiveTier] ? item._effectiveTier : 'D';
+    grouped[bucket].push(item);
+  });
+
+  board.innerHTML = TIER_ORDER.map((tier) => {
+    const list = grouped[tier];
+    const itemsHtml = list.length
+      ? list
+          .map(
+            (item) => `
+            <button
+              type="button"
+              class="tier-item"
+              data-item-idx="${item._idx}"
+              data-title="${escapeHtml(item.title)}"
+              draggable="${canDrag ? 'true' : 'false'}"
+              title="${escapeHtml(item.title)}"
+            >
+              ${
+                item.image
+                  ? `<img class="tier-item__img" src="${escapeHtml(item.image)}" alt="${escapeHtml(item.title)}" referrerpolicy="no-referrer" onload="handleImgLoad(this)" onerror="handleImgError(this)" loading="lazy" />`
+                  : `<span class="tier-item__fallback">${escapeHtml(item.title)}</span>`
+              }
+              <span class="tier-item__hint">${escapeHtml(item.title)}</span>
+            </button>
+          `
+          )
+          .join('')
+      : `<span class="tier-row__empty">Пусто</span>`;
+
+    return `
+      <section class="tier-row" data-tier="${tier}">
+        <div class="tier-row__label">
+          <span>${tier}</span>
+          <span class="tier-row__count">${list.length}</span>
+        </div>
+        <div class="tier-row__items">${itemsHtml}</div>
+      </section>
+    `;
+  }).join('');
+
+  board.querySelectorAll('.tier-item__img').forEach((img) => {
+    if (img.complete && img.naturalWidth) window.handleImgLoad(img);
+  });
+
+  const dragHintEl = document.getElementById('dragHint');
+  if (dragHintEl) {
+    dragHintEl.textContent = canDrag
+      ? 'Перетаскивай карточки мышкой внутри тира или между тирами, затем нажми «📋 В таблицу».'
+      : 'Перетаскивание отключено при активном фильтре жанра или алфавитной сортировке.';
+  }
+}
+
+/* Подключение Drag-and-Drop на доске */
+function initBoardDragAndDrop() {
+  const board = document.getElementById('tierBoard');
+  if (!board) return;
+
+  let draggedEl = null;
+
+  board.addEventListener('dragstart', (e) => {
+    const item = e.target.closest('.tier-item');
+    if (!item || item.getAttribute('draggable') !== 'true') return;
+    draggedEl = item;
+    item.classList.add('is-dragging');
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', item.dataset.title || '');
+  });
+
+  board.addEventListener('dragover', (e) => {
+    if (!draggedEl) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+
+    const rowItems = e.target.closest('.tier-row__items');
+    if (!rowItems) return;
+
+    const emptyLabel = rowItems.querySelector('.tier-row__empty');
+    if (emptyLabel) emptyLabel.remove();
+
+    const targetItem = e.target.closest('.tier-item');
+    if (targetItem && targetItem !== draggedEl) {
+      const rect = targetItem.getBoundingClientRect();
+      const isAfter = e.clientX > rect.left + rect.width / 2;
+      if (isAfter) {
+        rowItems.insertBefore(draggedEl, targetItem.nextSibling);
+      } else {
+        rowItems.insertBefore(draggedEl, targetItem);
+      }
+    } else if (!targetItem && rowItems !== draggedEl.parentElement) {
+      rowItems.appendChild(draggedEl);
+    }
+  });
+
+  board.addEventListener('dragend', () => {
+    if (!draggedEl) return;
+    draggedEl.classList.remove('is-dragging');
+    draggedEl = null;
+
+    board.querySelectorAll('.tier-row').forEach((row) => {
+      const container = row.querySelector('.tier-row__items');
+      const count = container.querySelectorAll('.tier-item').length;
+      const countEl = row.querySelector('.tier-row__count');
+      if (countEl) countEl.textContent = String(count);
+
+      if (count === 0 && !container.querySelector('.tier-row__empty')) {
+        const empty = document.createElement('span');
+        empty.className = 'tier-row__empty';
+        empty.textContent = 'Пусто';
+        container.appendChild(empty);
+      }
+    });
+
+    if (activeFriend && activeCategory) {
+      saveCurrentLayout(activeFriend.id, activeCategory.id);
+    }
+  });
+}
+
+/* Копирование порядка (и изменённых тиров) для вставки в Google Таблицу */
+async function copyOrderForSheet(btn) {
+  const board = document.getElementById('tierBoard');
+  if (!board) return;
+
+  const currentPositions = new Map();
+  board.querySelectorAll('.tier-row').forEach((row) => {
+    const tier = row.dataset.tier;
+    row.querySelectorAll('.tier-item').forEach((el, idx) => {
+      const itemIdx = Number(el.dataset.itemIdx);
+      currentPositions.set(itemIdx, { tier, order: idx + 1 });
+    });
+  });
+
+  const orderColumnLines = [];
+  const changedTiers = [];
+
+  currentItems.forEach((item, idx) => {
+    const pos = currentPositions.get(idx);
+    if (pos) {
+      orderColumnLines.push(String(pos.order));
+      if (pos.tier !== item.tier) {
+        changedTiers.push(`${item.title}: ${item.tier} → ${pos.tier}`);
+      }
+    } else {
+      orderColumnLines.push(item.order !== undefined && item.order !== '' ? String(item.order) : '');
+    }
+  });
+
+  const clipboardText = orderColumnLines.join('\n');
+
+  try {
+    await navigator.clipboard.writeText(clipboardText);
+    const originalText = btn.textContent;
+    btn.textContent = '✓ Скопировано! Вставь в H2';
+    setTimeout(() => {
+      btn.textContent = originalText;
+    }, 3000);
+
+    if (changedTiers.length) {
+      alert(
+        `Порядок скопирован в буфер! Открой Google Таблицу, выдели ячейку H2 и нажми Ctrl+V.\n\nТакже ты перетащил в другой тир:\n• ${changedTiers.join('\n• ')}\nНе забудь поменять им букву тира в столбце A.`
+      );
+    }
+  } catch {
+    prompt('Скопируй столбец чисел и вставь в ячейку H2 в Google Таблице:', clipboardText);
+  }
+}
+
 /* 3. Экран тир-листа */
 async function renderTierlistView(friend, category, forceRefresh = false) {
+  activeFriend = friend;
+  activeCategory = category;
+  selectedGenre = 'ALL';
+  sortMode = 'custom';
+
   renderBreadcrumbs(friend, category);
 
   appEl.innerHTML = `
@@ -171,49 +429,37 @@ async function renderTierlistView(friend, category, forceRefresh = false) {
   try {
     currentItems = await fetchSheetItems(friend.sheetId, category.sheetName, forceRefresh);
 
-    const grouped = Object.fromEntries(TIER_ORDER.map((t) => [t, []]));
-    currentItems.forEach((item, idx) => {
-      const bucket = grouped[item.tier] ? item.tier : 'D';
-      grouped[bucket].push({ ...item, _idx: idx });
-    });
+    const allGenres = [
+      ...new Set(currentItems.flatMap((item) => (Array.isArray(item.genres) ? item.genres : [])))
+    ].sort((a, b) => a.localeCompare(b, 'ru'));
 
-    const rowsHtml = TIER_ORDER.map((tier) => {
-      const list = grouped[tier];
-      const itemsHtml = list.length
-        ? list.map((item) => `
-            <button type="button" class="tier-item" data-item-idx="${item._idx}" title="${escapeHtml(item.title)}">
-              ${
-                item.image
-                  ? `<img class="tier-item__img" src="${escapeHtml(item.image)}" alt="${escapeHtml(item.title)}" referrerpolicy="no-referrer" onload="handleImgLoad(this)" onerror="handleImgError(this)" loading="lazy" />`
-                  : `<span class="tier-item__fallback">${escapeHtml(item.title)}</span>`
-              }
-              <span class="tier-item__hint">${escapeHtml(item.title)}</span>
-            </button>
-          `).join('')
-        : `<span class="tier-row__empty">Пусто</span>`;
-
-      return `
-        <section class="tier-row" data-tier="${tier}">
-          <div class="tier-row__label">
-            <span>${tier}</span>
-            <span class="tier-row__count">${list.length}</span>
-          </div>
-          <div class="tier-row__items">${itemsHtml}</div>
-        </section>
-      `;
-    }).join('');
+    const genreChipsHtml = [
+      `<button type="button" class="genre-chip is-active" data-genre="ALL">Все (${currentItems.length})</button>`,
+      ...allGenres.map(
+        (genre) =>
+          `<button type="button" class="genre-chip" data-genre="${escapeHtml(genre)}">${escapeHtml(genre)}</button>`
+      )
+    ].join('');
 
     const sizeButtons = [
       { id: 'md', label: 'M' },
       { id: 'lg', label: 'L' },
       { id: 'xl', label: 'XL' }
-    ].map((s) => `
+    ]
+      .map(
+        (s) => `
       <button type="button" class="size-switch__btn ${currentSize === s.id ? 'is-active' : ''}" data-size="${s.id}">
         ${s.label}
       </button>
-    `).join('');
+    `
+      )
+      .join('');
 
     appEl.innerHTML = `
+      <div class="refresh-notice">
+        <span>Если недавно обновляли данные или жанры в Google Таблице — нажмите <strong>↻ Обновить</strong>, чтобы всё корректно отобразилось.</span>
+      </div>
+
       <div class="section-head">
         <div class="section-head__left">
           <h1 class="section-head__title">${escapeHtml(friend.name)} — ${escapeHtml(category.title)}</h1>
@@ -221,16 +467,33 @@ async function renderTierlistView(friend, category, forceRefresh = false) {
         </div>
         <div class="section-head__actions">
           <div class="size-switch" title="Размер обложек">${sizeButtons}</div>
+          <button type="button" class="btn-hud" id="copyOrderBtn" title="Скопировать порядок карточек для вставки в столбец Order (H2)">📋 В таблицу</button>
+          <button type="button" class="btn-hud" id="resetLayoutBtn" title="Сбросить локальное перетаскивание до состояния из таблицы">↺ Сброс</button>
           <button type="button" class="btn-hud" id="refreshSheetBtn">↻ Обновить</button>
           <a href="#/${friend.id}" class="btn-hud">← К категориям</a>
         </div>
       </div>
-      <div class="tier-board tier-board--${currentSize}" id="tierBoard">${rowsHtml}</div>
+
+      <div class="filter-bar">
+        <div class="filter-bar__genres" id="genreFilters">${genreChipsHtml}</div>
+        <div class="filter-bar__controls">
+          <label class="sort-control">
+            <span>Сортировка:</span>
+            <select id="sortSelect" class="sort-control__select">
+              <option value="custom">По порядку в тире</option>
+              <option value="alpha">По алфавиту (А–Я)</option>
+            </select>
+          </label>
+        </div>
+      </div>
+
+      <p class="drag-hint" id="dragHint"></p>
+
+      <div class="tier-board tier-board--${currentSize}" id="tierBoard"></div>
     `;
 
-    appEl.querySelectorAll('.tier-item__img').forEach((img) => {
-      if (img.complete && img.naturalWidth) window.handleImgLoad(img);
-    });
+    renderBoard();
+    initBoardDragAndDrop();
 
     appEl.querySelectorAll('[data-size]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -246,6 +509,32 @@ async function renderTierlistView(friend, category, forceRefresh = false) {
           b.classList.toggle('is-active', b.dataset.size === currentSize);
         });
       });
+    });
+
+    document.getElementById('genreFilters')?.addEventListener('click', (e) => {
+      const chip = e.target.closest('[data-genre]');
+      if (!chip) return;
+      selectedGenre = chip.dataset.genre;
+
+      appEl.querySelectorAll('[data-genre]').forEach((c) => {
+        c.classList.toggle('is-active', c.dataset.genre === selectedGenre);
+      });
+
+      renderBoard();
+    });
+
+    document.getElementById('sortSelect')?.addEventListener('change', (e) => {
+      sortMode = e.target.value;
+      renderBoard();
+    });
+
+    document.getElementById('copyOrderBtn')?.addEventListener('click', (e) => {
+      copyOrderForSheet(e.currentTarget);
+    });
+
+    document.getElementById('resetLayoutBtn')?.addEventListener('click', () => {
+      localStorage.removeItem(getLayoutStorageKey(friend.id, category.id));
+      renderBoard();
     });
 
     document.getElementById('refreshSheetBtn')?.addEventListener('click', () => {
@@ -267,6 +556,14 @@ async function renderTierlistView(friend, category, forceRefresh = false) {
 /* Модалка разбора */
 function openModal(item) {
   const blocks = [];
+
+  if (item.genres?.length) {
+    blocks.push(`
+      <div class="modal__genres">
+        ${item.genres.map((g) => `<span class="modal__genre-tag">${escapeHtml(g)}</span>`).join('')}
+      </div>
+    `);
+  }
 
   if (item.reason) {
     blocks.push(`
@@ -315,9 +612,9 @@ function openModal(item) {
       <div class="modal__meta">
         <span class="modal__tier-badge" data-tier="${escapeHtml(item.tier)}">${escapeHtml(item.tier)} TIER</span>
         <h2 class="modal__title">${escapeHtml(item.title)}</h2>
+        <div class="modal__blocks">${blocks.join('')}</div>
       </div>
     </div>
-    <div class="modal__blocks">${blocks.join('')}</div>
   `;
 
   modalEl.classList.add('is-open');

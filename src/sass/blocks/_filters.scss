@@ -1,0 +1,155 @@
+/* Плашка-напоминание про кнопку Обновить */
+.refresh-notice {
+    margin-bottom: 16px;
+    padding: 10px 14px;
+    border-left: 3px solid #ccff00;
+    background: rgba(204, 255, 0, 0.08);
+    border-radius: 6px;
+    font-size: 13px;
+    color: var(--text-secondary, #a1a1aa);
+
+    strong {
+        color: #ccff00;
+    }
+}
+
+/* Панель фильтров и сортировки */
+.filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 10px;
+    padding: 12px 14px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 10px;
+
+    &__genres {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        flex: 1;
+    }
+
+    &__controls {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+}
+
+.genre-chip {
+    padding: 5px 11px;
+    font-size: 12px;
+    font-weight: 500;
+    color: #d4d4d8;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 999px;
+    cursor: pointer;
+    transition: 0.15s ease;
+
+    &:hover {
+        border-color: rgba(204, 255, 0, 0.5);
+        color: #fff;
+    }
+
+    &.is-active {
+        background: #ccff00;
+        color: #07080b;
+        border-color: #ccff00;
+        font-weight: 700;
+    }
+}
+
+.sort-control {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--text-secondary, #a1a1aa);
+
+    &__select {
+        padding: 6px 10px;
+        font-size: 12px;
+        color: #fff;
+        background: #12141c;
+        border: 1px solid rgba(255, 255, 255, 0.15);
+        border-radius: 6px;
+        cursor: pointer;
+    }
+}
+
+/* Подсказка и состояние перетаскивания карточек */
+.drag-hint {
+    margin: 0 0 12px;
+    font-size: 12px;
+    color: var(--text-secondary, #8e929f);
+}
+
+.tier-item.is-dragging {
+    opacity: 0.4;
+    outline: 2px dashed #ccff00;
+}
+
+/* Увеличенные постеры в модалке */
+.modal__dialog {
+    max-width: 780px !important;
+    width: 94%;
+}
+
+.modal__header {
+    display: flex;
+    align-items: flex-start;
+    gap: 24px;
+
+    @media (max-width: 640px) {
+        flex-direction: column;
+        align-items: center;
+    }
+}
+
+.modal__poster-box {
+    width: 260px !important;
+    min-width: 260px !important;
+    height: 390px !important;
+    border-radius: 10px;
+    overflow: hidden;
+    flex-shrink: 0;
+
+    @media (max-width: 640px) {
+        width: 210px !important;
+        min-width: 210px !important;
+        height: 315px !important;
+    }
+}
+
+.modal__poster {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.modal__meta {
+    flex: 1;
+    min-width: 0;
+}
+
+.modal__genres {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 14px;
+}
+
+.modal__genre-tag {
+    padding: 3px 9px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #ccff00;
+    background: rgba(204, 255, 0, 0.1);
+    border: 1px solid rgba(204, 255, 0, 0.25);
+    border-radius: 4px;
+}

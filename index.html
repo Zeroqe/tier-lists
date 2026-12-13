@@ -1,20 +1,45 @@
 <!DOCTYPE html>
-<html lang="en">
-	<head>
-		<meta charset="UTF-8" />
-		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-		<meta name="description" content="Website for Ceramic soul brand" />
-		<meta name="author" content="Awesome student" />
-		<title>Ceramic soul</title>
-		<link rel="icon" type="image/x-icon" href="favicon.ico" />
-		<link rel="preconnect" href="https://fonts.googleapis.com" />
-		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-		<link
-			href="https://fonts.googleapis.com/css2?family=Barlow:ital,wght@0,400;0,500;1,400&display=swap"
-			rel="stylesheet"
-		/>
-	</head>
-	<body>
-		<script type="module" src="/src/js/script.js"></script>
-	</body>
+<html lang="ru">
+
+<head>
+	<meta charset="UTF-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+	<meta name="referrer" content="no-referrer" />
+	<title>TIER LISTS // ARCHIVE</title>
+	<link rel="preconnect" href="https://fonts.googleapis.com" />
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+	<link
+		href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@700&display=swap"
+		rel="stylesheet" />
+	<link rel="stylesheet" href="/src/sass/style.scss" />
+</head>
+
+<body>
+	<header class="header">
+		<div class="container header__inner">
+			<a href="#/" class="header__logo">
+				<span class="header__badge">TL</span>
+				<span class="header__title">TIER LISTS</span>
+				<span class="header__tag">// ARCHIVE</span>
+			</a>
+			<nav class="header__breadcrumbs" id="breadcrumbs"></nav>
+		</div>
+	</header>
+
+	<main class="main">
+		<div class="container" id="app"></div>
+	</main>
+
+	<!-- Модалка разбора -->
+	<div class="modal" id="reviewModal" aria-hidden="true">
+		<div class="modal__backdrop" data-close-modal></div>
+		<div class="modal__dialog" role="dialog" aria-modal="true">
+			<button class="modal__close" type="button" data-close-modal aria-label="Закрыть">✕</button>
+			<div class="modal__content" id="modalContent"></div>
+		</div>
+	</div>
+
+	<script type="module" src="/src/js/script.js"></script>
+</body>
+
 </html>

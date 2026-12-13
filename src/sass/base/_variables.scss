@@ -1,0 +1,26 @@
+:root {
+    --bg-page: #07080b;
+    --bg-card: #0e1117;
+    --bg-card-hover: #141923;
+    --bg-inset: #0a0c10;
+
+    --border-subtle: rgba(255, 255, 255, 0.08);
+    --border-strong: rgba(255, 255, 255, 0.16);
+
+    --text-primary: #ffffff;
+    --text-secondary: #8b94a5;
+    --text-muted: #565f70;
+
+    --accent-lime: #ccff00;
+    --accent-cyan: #00e5ff;
+    --accent-crimson: #ff2a5f;
+    --accent-amber: #ffb800;
+    --accent-purple: #a855f7;
+
+    --font-display: 'Space Grotesk', 'Inter', sans-serif;
+    --font-body: 'Inter', system-ui, sans-serif;
+
+    --radius-sm: 4px;
+    --radius-md: 8px;
+    --radius-lg: 12px;
+}

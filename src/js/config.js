@@ -22,7 +22,7 @@ export const FRIENDS = [
   {
     id: 'Sanya',
     name: 'Мисье Александр Ябо Юсьженьщин',
-    sheetId: '1Zmg2huhDJVNqOv9-XzAMtgKothm8YdIFgf65d-nqa10',
+    sheetId: '19_braGCSnBhsg6yKzvy46mKfuRDoQpepGOKmCAkp7uw',
     categories: [
       { id: 'games', title: 'Игры', sheetName: 'Игры' },
       { id: 'series', title: 'Фильмы/Сериалы', sheetName: 'Фильмы/Сериалы' }

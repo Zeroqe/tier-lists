@@ -14,10 +14,12 @@ import {
   upsertTierItem,
   deleteTierItem,
   saveItemsOrder,
-  toggleVote
+  toggleVote,
+  addComment,
+  deleteComment
 } from './supabase.js';
 
-const LEGAL_CONTACT_EMAIL = 'legal@tierlist.app';
+const LEGAL_CONTACT_EMAIL = 'tierlist.app.legal@gmail.com';
 
 const DEFAULT_TIERS = [
   { id: 'S', label: 'S', color: '#ccff00' },
@@ -48,7 +50,7 @@ const modalContentEl = document.getElementById('modalContent');
 
 let currentUser = null;
 let currentProfile = null;
-let activeListState = null; // { list, items, votes, selectedGenre }
+let activeListState = null; // { list, items, votes, comments, selectedGenre }
 let draggedItemId = null;
 let boardCardSize = localStorage.getItem('tl_card_size') || 'L';
 let saveToastTimer = null;
@@ -706,7 +708,7 @@ function openCreateTierlistModal() {
       const visibility = String(fd.get('visibility') || 'public');
       await supabase
         .from('tierlists')
-        .update({ visibility, is_public: visibility === 'public' })
+        .update({ visibility, is_public: visibility === 'public', allow_comments: false })
         .eq('id', created.id);
 
       closeModal();
@@ -758,6 +760,11 @@ function openListSettingsModal() {
           🔗 ${tr('Copy link', 'Скопировать ссылку')}
         </button>
       </div>
+
+      <label style="display:flex; align-items:center; gap:10px; font-size:14px; cursor:pointer;">
+        <input type="checkbox" name="allow_comments" ${list.allow_comments === true ? 'checked' : ''} style="width:18px; height:18px; accent-color:#ccff00;" />
+        <span>${tr('Allow comments under this tier list', 'Разрешить комментарии под этим тир-листом')}</span>
+      </label>
 
       <div style="border-top:1px solid rgba(255,255,255,0.1); padding-top:12px;">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
@@ -884,6 +891,7 @@ function openListSettingsModal() {
     const title = String(fd.get('title')).trim();
     const category = String(fd.get('category'));
     const visibility = String(fd.get('visibility') || 'public');
+    const allowComments = fd.get('allow_comments') === 'on';
 
     const cleanedTiers = draftTiers.map((r) => ({
       id: r.id,
@@ -909,6 +917,7 @@ function openListSettingsModal() {
         category,
         visibility,
         is_public: visibility === 'public',
+        allow_comments: allowComments,
         tiers: cleanedTiers
       })
       .eq('id', list.id);
@@ -1212,7 +1221,7 @@ async function renderUserProfileView(usernameOrSelf) {
     let listsQuery = supabase
       .from('tierlists')
       .select(`
-        id, title, category, is_public, visibility, tiers, created_at,
+        id, title, category, is_public, visibility, allow_comments, tiers, created_at,
         profiles:user_id ( username, display_name ),
         tier_items ( image_url, tier, position ),
         tierlist_votes ( vote )
@@ -1894,7 +1903,7 @@ async function cloneCurrentTierlist(asBlankTemplate = false) {
 
     await supabase
       .from('tierlists')
-      .update({ tiers: getListTiers(list) })
+      .update({ tiers: getListTiers(list), allow_comments: false })
       .eq('id', newList.id);
 
     if (items.length) {
@@ -2082,12 +2091,13 @@ function renderCardHtml(item, isOwner) {
 }
 
 function renderListBoard() {
-  const { list, items, votes, selectedGenre } = activeListState;
+  const { list, items, votes, comments = [], selectedGenre } = activeListState;
   const isOwner = Boolean(currentUser && currentUser.id === list.user_id);
   const username = list.profiles?.username || 'user';
   const author = list.profiles?.display_name || username;
   const listTiers = getListTiers(list);
   const visibility = getListVisibility(list);
+  const commentsEnabled = list.allow_comments === true;
 
   const allGenres = [...new Set(items.flatMap((i) => i.genres || []))];
   const filteredItems =
@@ -2164,6 +2174,48 @@ function renderListBoard() {
        </div>`
     : '';
 
+  const commentsSectionHtml = commentsEnabled
+    ? (() => {
+        const commentsHtml = comments.length
+          ? comments
+              .map((c) => {
+                const cUsername = c.profiles?.username || 'user';
+                const cAuthor = c.profiles?.display_name || cUsername;
+                const canDel = currentUser && (currentUser.id === c.user_id || isOwner);
+                return `
+                  <div style="padding:14px; border:1px solid rgba(255,255,255,0.1); border-radius:8px; background:rgba(255,255,255,0.03); display:flex; justify-content:space-between; gap:12px;">
+                    <div>
+                      <a href="#/u/${encodeURIComponent(cUsername)}" style="font-size:13px; font-weight:700; color:#ccff00; text-decoration:none; display:inline-block; margin-bottom:4px;">${escapeHtml(cAuthor)}</a>
+                      <div style="font-size:15px; line-height:1.45;">${escapeHtml(c.body)}</div>
+                    </div>
+                    ${
+                      canDel
+                        ? `<button type="button" data-del-comment="${c.id}" style="background:none; border:none; color:#ff5c5c; font-size:16px; cursor:pointer;">✕</button>`
+                        : ''
+                    }
+                  </div>
+                `;
+              })
+              .join('')
+          : `<p style="opacity:0.65; font-size:15px;">${t('noComments')}</p>`;
+
+        return `
+          <section style="margin-top:36px; max-width:760px;">
+            <h3 style="margin-bottom:14px; font-family:'Space Grotesk',sans-serif; font-size:18px;">${t('commentsTitle')} (${comments.length})</h3>
+            ${
+              currentUser
+                ? `<form id="commentForm" style="display:flex; gap:10px; margin-bottom:18px;">
+                     <input type="text" name="body" required maxlength="500" placeholder="${t('commentPlaceholder')}" style="flex:1; padding:12px 14px; font-size:14px; border-radius:8px; background:#12141c; border:1px solid rgba(255,255,255,0.2); color:#fff;" />
+                     <button type="submit" class="btn-hud">${t('postCommentBtn')}</button>
+                   </form>`
+                : `<p style="font-size:14px; opacity:0.75; margin-bottom:14px;">${t('signInToComment')}</p>`
+            }
+            <div style="display:flex; flex-direction:column; gap:10px;">${commentsHtml}</div>
+          </section>
+        `;
+      })()
+    : '';
+
   const visBadge = getVisibilityBadgeHtml(visibility, 'margin-left:8px;');
 
   appEl.innerHTML = `
@@ -2212,6 +2264,7 @@ function renderListBoard() {
     ${genresBar}
     <div class="tier-board ${boardSizeClass}">${rowsHtml}</div>
     ${unrankedHtml}
+    ${commentsSectionHtml}
   `;
 
   appEl.querySelectorAll('[data-card-size]').forEach((btn) => {
@@ -2491,6 +2544,21 @@ function renderListBoard() {
       targetVote: 1
     });
     await loadAndRenderList(list.id);
+  });
+
+  document.getElementById('commentForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const body = String(new FormData(e.currentTarget).get('body') || '').trim();
+    if (!body) return;
+    await addComment({ userId: currentUser.id, tierlistId: list.id, body });
+    await loadAndRenderList(list.id);
+  });
+
+  appEl.querySelectorAll('[data-del-comment]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      await deleteComment(btn.dataset.delComment);
+      await loadAndRenderList(list.id);
+    });
   });
 }
 
